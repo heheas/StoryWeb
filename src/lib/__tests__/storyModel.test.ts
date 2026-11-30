@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addChildToStory, createEmptyStory, createNarrativeLink, createStoryNode, getAncestorEdgeIds, getAncestorNodeIds, layoutStory, validateStory } from "../storyModel";
+import { addChildToStory, createEmptyStory, createNarrativeLink, createStoryNode, deleteStoryNode, insertNodeBetween, getAncestorEdgeIds, getAncestorNodeIds, layoutStory, validateStory } from "../storyModel";
 import type { StoryDocument } from "../../types";
 
 function baseStory(): StoryDocument {
@@ -68,6 +68,32 @@ describe("story model", () => {
     story = addChildToStory(story, "root", "b", "but");
     expect(createNarrativeLink(story, "a", "b", "foreshadowing", "f1")).toMatchObject({ source: "a", target: "b" });
     expect(createNarrativeLink(story, "a", "b", "callback", "c1")).toMatchObject({ source: "b", target: "a" });
+  });
+
+  it("deletes a middle beat and reconnects each child to its parent", () => {
+    let story = addChildToStory(baseStory(), "root", "middle", "therefore");
+    story = addChildToStory(story, "middle", "child-a", "but");
+    story = addChildToStory(story, "middle", "child-b", "therefore");
+    story = { ...story, narrativeLinks: [{ id: "n1", source: "root", target: "middle", relationship: "foreshadowing" }] };
+    const next = deleteStoryNode(story, "middle");
+    expect(next.nodes.map((node) => node.id)).not.toContain("middle");
+    expect(next.edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "root", target: "child-a", relationship: "but" }),
+      expect.objectContaining({ source: "root", target: "child-b", relationship: "therefore" }),
+    ]));
+    expect(next.narrativeLinks).toEqual([]);
+    expect(validateStory(next)).toEqual([]);
+  });
+
+  it("inserts a beat between an existing parent and child", () => {
+    const story = addChildToStory(baseStory(), "root", "child", "but");
+    const next = insertNodeBetween(story, "root->child", "middle", "Inserted beat");
+    expect(next.edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "root", target: "middle", relationship: "but" }),
+      expect.objectContaining({ source: "middle", target: "child", relationship: "but" }),
+    ]));
+    expect(next.nodes.find((node) => node.id === "middle")?.content).toBe("Inserted beat");
+    expect(validateStory(next)).toEqual([]);
   });
 
   it("rejects duplicate narrative links between the same pair", () => {

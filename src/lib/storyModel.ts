@@ -1,6 +1,6 @@
 import { HERO_STAGES, type Relationship, type StoryDocument, type StoryEdge, type StoryNode } from "../types";
 export const NODE_WIDTH = 260, NODE_HEIGHT = 142, HORIZONTAL_GAP = 76, VERTICAL_GAP = 92;
-export function createEmptyStory(): StoryDocument { return { version: 1, title: "Untitled Story", rootNodeId: null, nodes: [], edges: [], narrativeLinks: [] }; }
+export function createEmptyStory(): StoryDocument { return { version: 1, title: "Title", rootNodeId: null, nodes: [], edges: [], narrativeLinks: [] }; }
 export function createStoryNode(id: string, siblingOrder = 0): StoryNode { return { id, content: "", position: { x: 0, y: 0 }, siblingOrder }; }
 export function createStoryEdge(source: string, target: string, relationship: Relationship): StoryEdge { return { id: `${source}->${target}`, source, target, relationship }; }
 export function layoutStory(story: StoryDocument): StoryDocument {
@@ -33,7 +33,23 @@ export function parseStoryDocument(value: unknown): StoryDocument {
 }
 export function addChildToStory(story:StoryDocument,parentId:string,childId:string,relationship:Relationship):StoryDocument{if(!story.nodes.some(n=>n.id===parentId))throw new Error("Parent node does not exist.");const order=story.edges.filter(e=>e.source===parentId).length;return layoutStory({...story,nodes:[...story.nodes,createStoryNode(childId,order)],edges:[...story.edges,createStoryEdge(parentId,childId,relationship)]});}
 export function reparentStoryNode(story:StoryDocument,nodeId:string,newParentId:string,mode:"leave"|"move",relationship:Relationship):StoryDocument{if(nodeId===story.rootNodeId)throw new Error("The root cannot be reparented.");if(nodeId===newParentId)throw new Error("A node cannot parent itself.");if(getDescendantIds(story,nodeId).has(newParentId))throw new Error("A node cannot be moved beneath one of its descendants.");const oldEdge=story.edges.find(e=>e.target===nodeId);if(!oldEdge)throw new Error("The selected node has no parent.");if(oldEdge.source===newParentId)return {...story,edges:story.edges.map(e=>e.target===nodeId?{...e,relationship}:e)};let nodes=[...story.nodes],edges=story.edges.filter(e=>e.target!==nodeId);if(mode==="leave"){const placeholderId=`placeholder-${nodeId}-${Date.now()}`;const oldNode=nodes.find(n=>n.id===nodeId)!;const placeholder={...createStoryNode(placeholderId,oldNode.siblingOrder),content:"",position:{...oldNode.position}};const childEdges=edges.filter(e=>e.source===nodeId);edges=edges.filter(e=>e.source!==nodeId);for(const childEdge of childEdges)edges.push({...childEdge,source:placeholderId,id:`${placeholderId}->${childEdge.target}`});nodes=nodes.map(n=>n.id===nodeId?{...n,siblingOrder:story.edges.filter(e=>e.source===newParentId).length}:n);nodes.push(placeholder);edges.push(createStoryEdge(oldEdge.source,placeholderId,oldEdge.relationship));}else{nodes=nodes.map(n=>n.id===nodeId?{...n,siblingOrder:story.edges.filter(e=>e.source===newParentId).length}:n);}edges.push(createStoryEdge(newParentId,nodeId,relationship));return layoutStory({...story,nodes,edges});}
-export function deleteStoryNode(story:StoryDocument,nodeId:string):StoryDocument{if(nodeId===story.rootNodeId)return createEmptyStory();const descendants=getDescendantIds(story,nodeId);descendants.add(nodeId);const nodes=story.nodes.filter(n=>!descendants.has(n.id));const edges=story.edges.filter(e=>!descendants.has(e.source)&&!descendants.has(e.target));const narrativeLinks=(story.narrativeLinks??[]).filter(e=>!descendants.has(e.source)&&!descendants.has(e.target));return layoutStory({...story,nodes,edges,narrativeLinks});}
+export function deleteStoryNode(story:StoryDocument,nodeId:string):StoryDocument{
+ if(nodeId===story.rootNodeId)return createEmptyStory();
+ const parentEdge=story.edges.find(e=>e.target===nodeId);
+ const childEdges=story.edges.filter(e=>e.source===nodeId);
+ const nodes=story.nodes.filter(n=>n.id!==nodeId);
+ let edges=story.edges.filter(e=>e.source!==nodeId&&e.target!==nodeId);
+ if(parentEdge){for(const child of childEdges){if(!edges.some(e=>e.source===parentEdge.source&&e.target===child.target)){edges.push(createStoryEdge(parentEdge.source,child.target,child.relationship));}}}
+ const narrativeLinks=(story.narrativeLinks??[]).filter(e=>e.source!==nodeId&&e.target!==nodeId);
+ return layoutStory({...story,nodes,edges,narrativeLinks});
+}
+export function insertNodeBetween(story:StoryDocument,edgeId:string,nodeId:string,content:string):StoryDocument{
+ const edge=story.edges.find(e=>e.id===edgeId);if(!edge)throw new Error("The selected connection no longer exists.");
+ const node=createStoryNode(nodeId,0);node.content=content;
+ const edges=story.edges.filter(e=>e.id!==edgeId);
+ edges.push(createStoryEdge(edge.source,nodeId,edge.relationship),createStoryEdge(nodeId,edge.target,edge.relationship));
+ return layoutStory({...story,nodes:[...story.nodes,node],edges});
+}
 
 export function isAncestor(story:StoryDocument,ancestorId:string,nodeId:string):boolean{return getAncestorNodeIds(story,nodeId).has(ancestorId)&&ancestorId!==nodeId;}
 export function createNarrativeLink(story:StoryDocument,firstId:string,secondId:string,relationship:"foreshadowing"|"callback",id:string):import("../types").NarrativeLink{
