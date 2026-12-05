@@ -13,7 +13,7 @@ describe("story restructuring",()=>{
  it("rejects moving a node beneath its descendant",()=>{
   let story=addChildToStory({...createEmptyStory(),rootNodeId:"root",nodes:[createStoryNode("root")]},"root","a","therefore");story=addChildToStory(story,"a","b","but");expect(()=>reparentStoryNode(story,"a","b","move","therefore")).toThrow();
  });
- it("deletes a node and reconnects its child to its parent",()=>{
-  let story=addChildToStory({...createEmptyStory(),rootNodeId:"root",nodes:[createStoryNode("root")]} ,"root","a","therefore");story=addChildToStory(story,"a","b","but");const next=deleteStoryNode(story,"a");expect(next.nodes.map(n=>n.id)).toEqual(["root","b"]);expect(next.edges).toEqual([{id:"root->b",source:"root",target:"b",relationship:"but"}]);expect(validateStory(next)).toEqual([]);
+ it("deletes a node and its entire descendant branch",()=>{
+  let story=addChildToStory({...createEmptyStory(),rootNodeId:"root",nodes:[createStoryNode("root")]},"root","a","therefore");story=addChildToStory(story,"a","b","but");const next=deleteStoryNode(story,"a");expect(next.nodes.map(n=>n.id)).toEqual(["root"]);expect(next.edges).toHaveLength(0);expect(validateStory(next)).toEqual([]);
  });
 });
